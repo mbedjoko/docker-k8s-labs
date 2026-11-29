@@ -3,42 +3,34 @@ name: Build and Push Docker Images
 on:
   push:
     branches: [main]
+  pull_request:
 
+# Pull requests only build the images (no Docker Hub login and no push),
+# so broken Dockerfiles are caught before merge.
 jobs:
-  build-jupyter:
+  build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - context: ./jupyter-lab-image
+            image: my-jupyter-lab:latest
+          - context: ./pyspark-etl
+            image: pyspark-etl:lab
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Log in to Docker Hub
+        if: github.event_name == 'push'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push jupyter-lab-image
+      - name: Build (and push on main)
         uses: docker/build-push-action@v6
         with:
-          context: ./jupyter-lab-image
-          push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/my-jupyter-lab:latest
-
-  build-pyspark:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build and push pyspark-etl
-        uses: docker/build-push-action@v6
-        with:
-          context: ./pyspark-etl
-          push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/pyspark-etl:lab
+          context: ${{ matrix.context }}
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/${{ matrix.image }}
